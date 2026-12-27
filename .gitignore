@@ -1,0 +1,30 @@
+# Keep the live desktop, test fixtures and release output local.
+# Only sources and reviewed assets are published from this workspace.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/build.ps1
+!/outputs/
+/outputs/*
+!/outputs/*.cs
+!/outputs/验证.ps1
+!/outputs/Moling.ico
+!/outputs/Spring/
+/outputs/Spring/*
+!/outputs/Spring/Field.png
+!/outputs/Spring/Monument.png
+!/outputs/Spring/Paper.png
+!/outputs/Spring/Pond.png
+!/outputs/Spring/Stationery.png
+!/outputs/Spring/Village.png
+
+# Game-generated previews, with no desktop screenshots.
+!/outputs/City.png
+!/outputs/Bottles.png
+!/outputs/桌边小事/
+/outputs/桌边小事/*
+!/outputs/桌边小事/八种摸头回应.png
+!/outputs/玻璃湾/
+/outputs/玻璃湾/*
+!/outputs/玻璃湾/白昼.png
