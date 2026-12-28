@@ -149,7 +149,7 @@ partial class World {
     A.Rim(g,Color.FromArgb(187,A.milk),1.55f,x+31+S(u*.16)*6,y-24-u,3+i);
    }
    var s=g.Save();g.TranslateTransform(x,y+5);g.ScaleTransform(1.61f,1.61f);
-   model.coat=Guide.mind.coat;model.ink=Costume.Tone(model.coat);
+   model.CopyLook(Guide);model.coat=Guide.mind.coat;model.ink=Costume.Tone(model.coat);
    model.lookX=pointer==absent?1.6f*S(t*.85):Math.Sign(pointer.X-x)*1.75f;
    model.lookY=pointer==absent?.5f:Math.Sign(pointer.Y-y)*1.35f;
    model.mood=Mood.开心;model.squish=.04*S(3*t);model.Draw(g,t);g.Restore(s);

@@ -18,6 +18,14 @@ partial class World {
   var prefs=menu.Branch("settings","墨灵设置");
 
   CompanionMenu(daily);
+  if(lab==0||testing)daily.DropDownItems.Insert(2,DressMenu());
+  ToolStripMenuItem ensemble=null;
+  if((lab==0||testing)&&Ensemble.Local!=null){
+   ensemble=new ToolStripMenuItem(Ensemble.Local.title){Name="ensemble"};
+   ensemble.DropDownItems.Add("…");
+   ensemble.DropDownOpening+=(s,e)=>FillActMenu(ensemble.DropDownItems,null);
+   daily.DropDownItems.Insert(3,ensemble);
+  }
   SetupWorks(build);
   journal.DropDownItems.Add("墨灵观察册",null,(s,e)=>{Inspect(pets[0]);tabs.SelectedIndex=0;}).Name="reader";
   AddBay(games,journal);
@@ -68,6 +76,7 @@ partial class World {
   hide.Click+=(s,e)=>hidden=!hidden;
   menu.Items.Add("退出墨灵",null,(s,e)=>ExitThread()).Name="exit";
   menu.Opening+=(s,e)=>{
+   if(ensemble!=null)ensemble.Available=pets.Any(p=>p.inEnsemble&&!p.recycled);
    pause.Text=paused?"继续生活":"暂停生活";
    hide.Text=hidden?"显示墨灵":"隐藏墨灵";
    menu.Summary=lab!=0&&!testing?"试玩 · 不存档":presenting?"演示中":hidden?"已隐藏":paused?"已暂停":pets.Count(p=>!p.recycled)+" 只  ·  "+climate;
@@ -329,6 +338,9 @@ sealed class GardenArt:ToolStripRenderer {
     case "reader":
      using(var handle=Stroke(RGB(0x4b9e98),3))g.DrawLine(handle,2,2,7,7);
      Oval(g,0xa5e0dc,-8,-8,12,12);g.DrawEllipse(teal,-8,-8,12,12);g.DrawLine(light,-5,-4,-4,-5);break;
+    case "outfits":
+     g.DrawArc(teal,-3,-9,6,6,180,270);g.DrawLine(teal,0,-3,0,-1);
+     g.DrawLines(teal,new[]{new Point(0,-1),new Point(9,6),new Point(-9,6),new Point(0,-1)});break;
     case "case":
      Pill(g,RGB(0xae7654),-8,-6,16,13,3);Pill(g,RGB(0xf5b65c),-8,-6,16,6,2);
      Pill(g,paper,-2,-1,4,5,1);break;

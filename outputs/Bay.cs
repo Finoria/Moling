@@ -257,14 +257,14 @@ partial class World {
   if(!stash.Has(id))return false;
   int style=Loot.Local(id);
   switch(Loot.Category(id)){
-   case 0:if(p==null||p.recycled)return false;p.mind.coat=style;p.win.RefreshInk();break;
+   case 0:if(p==null||p.recycled)return false;UseBaseCoat(p);p.mind.coat=style;p.win.RefreshInk();break;
    case 1:stash.house=style;foreach(var b in bottles.Values)b.win.RefreshInk();break;
    case 2:stash.bobber=style;break;
   }
   return true;
  }
  void ResetDress(int category,Pet p){
-  if(category==0){p.mind.coat=0;p.win.RefreshInk();}
+  if(category==0){UseBaseCoat(p);p.mind.coat=0;p.win.RefreshInk();}
   else if(category==1){stash.house=0;foreach(var b in bottles.Values)b.win.RefreshInk();}
   else stash.bobber=0;
  }

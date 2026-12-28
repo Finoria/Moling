@@ -8,12 +8,13 @@ using System.IO;
 
 // A snapshot is a cast list and game poses. It contains no screen pixels or file names.
 public sealed class Portrait {
- public int[] ids,styles,sizes,pins,coats;
+ public int[] ids,styles,sizes,pins,coats,members;
+ public string[] outfits;
  public int keeper=-1;
  public string date;
  public int surprise=-1;
  internal Portrait Copy(){
-  var c=(Portrait)MemberwiseClone();c.coats=coats==null?null:coats.ToArray();c.pins=pins==null?null:pins.ToArray();c.ids=ids.ToArray();c.styles=styles.ToArray();c.sizes=sizes.ToArray();return c;
+  var c=(Portrait)MemberwiseClone();c.members=members==null?null:members.ToArray();c.outfits=outfits==null?null:outfits.ToArray();c.coats=coats==null?null:coats.ToArray();c.pins=pins==null?null:pins.ToArray();c.ids=ids.ToArray();c.styles=styles.ToArray();c.sizes=sizes.ToArray();return c;
  }
 }
 public partial class Society {
@@ -83,7 +84,7 @@ partial class World {
   if(s.phase==0){if(ready)s.Next(t);return;}
   if(u<.95)return;
   if(s.phase==1){
-   lastPic=new Portrait{coats=s.cast.Select(p=>p.mind.coat).ToArray(),pins=s.cast.Select(p=>p.ChosenPin(t)).ToArray(),keeper=city.cursorBuddy?city.arrowKeeper:-1,ids=s.cast.Select(p=>p.index).ToArray(),styles=s.cast.Select(a=>(int)a.gesture).ToArray(),
+   lastPic=new Portrait{members=s.cast.Select(p=>(int)p.Member).ToArray(),outfits=s.cast.Select(p=>p.dress==null?null:p.dress.id).ToArray(),coats=s.cast.Select(p=>p.mind.coat).ToArray(),pins=s.cast.Select(p=>p.ChosenPin(t)).ToArray(),keeper=city.cursorBuddy?city.arrowKeeper:-1,ids=s.cast.Select(p=>p.index).ToArray(),styles=s.cast.Select(a=>(int)a.gesture).ToArray(),
     sizes=s.cast.Select(a=>(int)(53+47*a.Growth(DateTime.UtcNow.Ticks))).ToArray(),date=DateTime.Now.ToString("yyyy.MM.dd   HH:mm"),surprise=extra};
    if(proof!=null)proof.Dispose();proof=Develop(lastPic);
    card.point=SafePoint(Offset(s.at,0,94),Area,115);cardUntil=t+18;card.win.RefreshInk();
@@ -156,10 +157,15 @@ partial class World {
     float x=peek?578:320+(i-(n-1)*.5f)*dist-(photo.surprise>=0?17:0);
     float y=peek?306:225+(i%2)*13;
     int outfit=photo.coats!=null&&i<photo.coats.Length?photo.coats[i]:0;
-    var a=new Pet{index=id,mode=1,coat=outfit,ink=Costume.Tone(outfit),scale=photo.sizes[i]/100.0,posing=true,
+    DressPattern savedLook=null;
+    if(outfits!=null&&photo.outfits!=null&&i<photo.outfits.Length&&photo.outfits[i]!=null)
+     if(!outfits.items.TryGetValue(photo.outfits[i],out savedLook))
+      outfits.items.TryGetValue(DressPattern.CurrentId(photo.outfits[i]),out savedLook);
+    var a=new Pet{index=id,mode=1,dress=savedLook,coat=outfit,ink=Costume.Tone(outfit),scale=photo.sizes[i]/100.0,posing=true,
      photoPin=photo.pins!=null&&i<photo.pins.Length?photo.pins[i]:0,hasArrow=photo.keeper==id};
     try{
      var state=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(zoom,zoom);
+     if(photo.members!=null&&i<photo.members.Length)a.RestoreMember(photo.members[i]);
      a.Act((Gesture)photo.styles[i],1.1,new Point(x<320?5:-5,18));a.Pose(5,Point.Empty);
      a.lookY=-.65f;a.Draw(g,5+i*.32);g.Restore(state);
     }finally{a.win.Dispose();}

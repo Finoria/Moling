@@ -44,14 +44,20 @@ partial class Pet {
   float lean=(float)(wind*6)*(1-u),c=1-(float)dodge*.52f;
   g.ScaleTransform(c,c);
   if(Little)g.ScaleTransform(.65f,.65f);
+  if(FullLook){
+   var pose=g.Save();
+   g.TranslateTransform(lean*.5f,h);g.ScaleTransform(w/16f,h/13.2f);g.TranslateTransform(0,-13);
+   MiniLook(g,t,doze);g.Restore(pose);
+  }else{
   using(var path=new GraphicsPath()){
    path.AddBezier(-w,h*.43f,-w*1.1f,-h*.6f,-w*.6f+lean,-h,lean,-h);
    path.AddBezier(lean,-h,w*.85f+lean,-h,w*1.07f,-h*.27f,w,h*.38f);
    path.AddBezier(w,h*.38f,w*.88f,h*1.23f,-w*.94f,h*1.19f,-w,h*.43f);
    path.CloseFigure();
    using(var edge=new Pen(Color.FromArgb(240,255,255,255),2.6f))g.DrawPath(edge,path);
-   using(var b=new SolidBrush(Costume.Tone(coat)))g.FillPath(b,path);
-   if(coat>0&&u<.24f)Costume.Detail(g,path,coat,t,true,true);
+   using(var b=new SolidBrush(InSuit?dress.Cloth:Costume.Tone(coat)))g.FillPath(b,path);
+   if(InSuit&&u<.24f)DressDetail(g,path,t);
+   else if(coat>0&&u<.24f)Costume.Detail(g,path,coat,t,true,true);
   }
   if(u<.35f)using(var p=new Pen(Color.FromArgb(152,255,255,255),1.7f){StartCap=LineCap.Round,EndCap=LineCap.Round})
    g.DrawArc(p,lean-w*.66f,-h*.69f,w*.82f,h*.85f,206,52);
@@ -60,6 +66,7 @@ partial class Pet {
    float bh=(6.5f-u*1.3f)*blink;
    g.FillEllipse(Costume.Tone(coat).GetBrightness()>.64f?Brushes.Black:Brushes.White,x-1.94f,y-bh/2,3.88f,bh);
    if(sharing)g.FillEllipse(Brushes.LightPink,x+4*i-2,y+2,4,2);
+  }
   }
   if(doze&&u<.5f){
    g.FillPolygon(Brushes.PaleTurquoise,Poly(-16,1,11,4,15,11,11,14,-11,12));

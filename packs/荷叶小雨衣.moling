@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "pond-hood",
+  "name": "荷叶小雨衣",
+  "cut": "hood",
+  "fabric": "#7ED7AD",
+  "trim": "#218F87",
+  "action": "leap"
+}

@@ -22,6 +22,8 @@ partial class World {
   readonly string[] tabs={"去钓鱼","鱼图鉴","收藏柜"};
   readonly Rectangle mainButton=new Rectangle(765,548,205,66);
   readonly Rectangle useButton=new Rectangle(660,527,282,46);
+  readonly Rectangle fitting=new Rectangle(449,141,146,35);
+  bool HasCloset{get{return page==2&&category==0&&!demo&&world.Wardrobe!=null;}}
   readonly Rectangle resetButton=new Rectangle(660,582,282,34);
   readonly Rectangle prev=new Rectangle(659,467,42,42),next=new Rectangle(901,467,42,42);
   int page,category,chosen,who,species,sky=-1;
@@ -168,6 +170,7 @@ partial class World {
     else pool.Feed(pt);
     return;
    }
+   if(HasCloset&&fitting.Contains(pt)){world.DressUp(Target);return;}
    if(page==2)for(int i=0;i<3;i++)if(Filter(i).Contains(pt)){SelectItem(Loot.Start(i));return;}
    for(int j=0;j<Capacity;j++)if(Cell(j).Contains(pt)){
     if(page==1){species=j;noticeUntil=0;}else SelectItem(Loot.Start(category)+j);return;
@@ -188,6 +191,7 @@ partial class World {
     }
     return;
    }
+   try{
    if(useButton.Contains(pt)){
     if(!book.Has(chosen)){Message("可以试穿预览，获得藏品后才能使用");return;}
     if(world.Dress(chosen,Target)){
@@ -197,6 +201,8 @@ partial class World {
    }else if(resetButton.Contains(pt)){
     world.ResetDress(category,Target);Message("已换回最初的样子");world.Save(true);
    }
+   }catch(System.IO.IOException){Message("衣柜保存失败，原装扮已保留");}
+   catch(UnauthorizedAccessException){Message("无法写入衣柜，原装扮已保留");}
   }
   protected override void OnMouseDown(MouseEventArgs e){
    if(e.Button!=MouseButtons.Left)return;
@@ -214,7 +220,7 @@ partial class World {
     for(int j=0;j<Capacity;j++)over|=Cell(j).Contains(pointer);
     over|=useButton.Contains(pointer)||page==2&&(book.Has(chosen)&&envelope.Contains(pointer)||resetButton.Contains(pointer)||category==0&&(prev.Contains(pointer)||next.Contains(pointer)));
    }
-   if(info||page==2&&how.Contains(pointer))over=true;
+   if(info||page==2&&how.Contains(pointer)||HasCloset&&fitting.Contains(pointer))over=true;
    Cursor=over?Cursors.Hand:Cursors.Default;
   }
   protected override void OnMouseLeave(EventArgs e){pointer=absent;}
@@ -273,7 +279,7 @@ partial class World {
    var s=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(z,z);
    int category=Loot.Category(id),local=Loot.Local(id);
    if(category==0){
-    model.coat=local;model.ink=Costume.Tone(local);model.lookX=big?1.6f*S(t*1.2):0;model.lookY=big?.9f*S(t):0;
+    model.dress=null;model.coat=local;model.ink=Costume.Tone(local);model.lookX=big?1.6f*S(t*1.2):0;model.lookY=big?.9f*S(t):0;
     model.squish=.028*S(t*3+id);model.mood=big?Mood.开心:Mood.平静;model.Draw(g,t+id*.17);
    }else if(category==1){
     house.dwelling=local;house.sleepers=big?3:1;house.visitor=big;
@@ -292,6 +298,7 @@ partial class World {
    TextAt(g,fish?book.Species()+" / 12 种    ·    钓到 "+book.fish.Sum(n=>(long)n)+" 条":book.Count()+" / 24 件    ·    选择任意一件预览",191,100,15,soft);
    if(fish)Button(g,tankButton,"我的水族箱",true,book.Species()==0);
    else Button(g,how,"怎么获得？",false);
+   if(HasCloset)Button(g,fitting,"打开试衣间",true);
    if(!fish)for(int i=0;i<3;i++){
     Button(g,Filter(i),Loot.Categories[i],category==i);
     if(Enumerable.Range(Loot.Start(i),i==0?12:6).Any(k=>(book.unseen&(1<<k))!=0))A.Dot(g,A.rose,Filter(i).Right-6,145,4.5f);
@@ -360,10 +367,11 @@ partial class World {
      TextAt(g,"钓到鱼 2%   ·   桌面玩具 2.5%",654,406,14,soft);
      TextAt(g,"陪伴每满 3 分钟 4%   ·   不会重复",654,430,14,soft);
     }
-    int worn=category==0?Target.mind.coat:category==1?book.house:book.bobber;
+    int worn=category==0?(Target.dress==null?Target.mind.coat:-1):category==1?book.house:book.bobber;
     if(category==0){
      Button(g,prev,"‹",false);Button(g,next,"›",false);
-     Center(g,Target.Nick+"  ·  "+Target.Trait,801,487,15,ink,true);
+     string label=Target.dress==null?Target.Trait:Target.dress.name;
+     Center(g,Target.Nick+"  ·  "+(label.Length>7?label.Substring(0,7)+"…":label),801,487,15,ink,true);
     }else Center(g,category==1?"所有文件夹瓶屋":"玩家钓鱼浮漂",801,488,16,ink,true);
     Button(g,useButton,!owned?"预览中":worn==Loot.Local(chosen)?"正在使用":category==0?"给它换上":category==1?"换成这种房子":"使用浮漂",true,!owned);
     Button(g,resetButton,"恢复默认",false);
@@ -481,7 +489,7 @@ partial class World {
    }
    var p=g.Save();g.TranslateTransform(204,313+bounce);
    g.ScaleTransform(3.54f,3.54f);
-   actor.coat=Guide.mind.coat;actor.ink=Costume.Tone(actor.coat);actor.lookX=2;actor.lookY=bite?-1.55f:.39f;
+   actor.CopyLook(Guide);actor.coat=Guide.mind.coat;actor.ink=Costume.Tone(actor.coat);actor.lookX=2;actor.lookY=bite?-1.55f:.39f;
    actor.mood=state==Angling.Caught?Mood.开心:bite?Mood.受惊:state==Angling.Miss?Mood.害羞:Mood.好奇;
    actor.hop=state==Angling.Caught&&rod.age<1?Math.Abs(6*S(rod.age*6.2)):0;
    actor.squish=pulling?.09*S(t*9):.023*S(t*3);actor.Draw(g,t);g.Restore(p);

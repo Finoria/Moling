@@ -115,6 +115,12 @@ partial class World {
 
 partial class Pet {
  public int sleepers;
+ public Pet[] tucked;
+ public void Tuck(Pet p){
+  if(tucked==null)tucked=new Pet[12];
+  if(sleepers<tucked.Length)tucked[sleepers]=p;
+  sleepers++;
+ }
  public double built=1;
  static GraphicsPath Glass(){
   var b=new GraphicsPath();
@@ -150,6 +156,14 @@ partial class Pet {
       float x=(j%4-(cols-1)*.5f)*26+3*(float)Math.Sin(j*8);
       float cy=(n==1?30:n==2?24:n==3?15:n==4?9:26)-row*18;
       cy+=(float)(Math.Sin(t*2+j)*1.4+Math.Sin(j*4.5)*(n==4?10:4));
+      var sleeper=tucked==null?null:tucked[j];
+      if(sleeper!=null&&sleeper.FullLook){
+       if(pass==0){
+        var pose=g.Save();g.TranslateTransform(x,cy+2);g.ScaleTransform(.98f,.69f);
+        sleeper.MiniLook(g,t,!((nightwatch||visitor||wink>t)&&j==n-1));g.Restore(pose);
+       }
+       continue;
+      }
       if(pass==0)g.FillEllipse(dark,x-19,cy-15,38,32);
       else foreach(int k in new[]{-1,1}){
         if((nightwatch||visitor||wink>t)&&j==n-1){
@@ -235,7 +249,8 @@ partial class World {
    if(!bottles.TryGetValue(kv.Key,out b))bottles[kv.Key]=b=new Pet{particle=6,lake=true,stage=4};
    double progress;
    if(!city.bottles.TryGetValue(kv.Value,out progress)||!Ledge(kv.Key,out at,P.Zero,true)){b.win.Hide();continue;}
-   b.dwelling=stash.house;b.built=progress;b.sleepers=indoors.Count(p=>p.homeId==kv.Value);
+   b.dwelling=stash.house;b.built=progress;b.sleepers=0;
+   foreach(var resident in indoors)if(resident.homeId==kv.Value)b.Tuck(resident);
    b.nightwatch=onWatch.ContainsKey(kv.Value);b.visitor=greet&&lastAway==0&&t>2;
    HouseKeepsakes(b,kv.Value);
    b.point=at;b.onWindow=kv.Key;b.win.PaintAt(b,t,true);

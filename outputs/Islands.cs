@@ -147,7 +147,7 @@ partial class World {
   foreach(var i in islands){
    if(i.frozen)continue;
    if(!paused){Dispatch(i,t);if(pressed==null||i.worker!=pressed)Build(i,t,dt);}
-   if(i.flag){i.house.onWindow=i.handle;i.house.point=i.ledge;i.house.stage=i.built?4:i.goods;i.house.sleepers=i.worker!=null&&i.phase==4&&i.worker.mode==0?1:0;i.house.win.PaintAt(i.house,t,true);}
+   if(i.flag){i.house.onWindow=i.handle;i.house.point=i.ledge;i.house.stage=i.built?4:i.goods;i.house.sleepers=0;if(i.worker!=null&&i.phase==4&&i.worker.mode==0)i.house.Tuck(i.worker);i.house.win.PaintAt(i.house,t,true);}
   }
  }
 }

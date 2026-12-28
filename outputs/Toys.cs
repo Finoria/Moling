@@ -32,7 +32,7 @@ partial class Pet {
   int item=ChosenPin(t);
   if(item==0)return;
   var save=g.Save();
-  g.TranslateTransform(-8,-11.5f+(float)Math.Sin(4*t+index)*.5f);
+  g.TranslateTransform(-8,(FullLook?-17.8f:-11.5f)+(float)Math.Sin(4*t+index)*.5f);
   g.RotateTransform(-16+(float)Math.Sin(t*3+index)*7);
   g.ScaleTransform(.67f,.67f);
   LittleArt.Token(g,item-1,t);

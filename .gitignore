@@ -5,6 +5,9 @@
 !/.gitattributes
 !/README.md
 !/build.ps1
+!/packs/
+/packs/*
+!/packs/*.moling
 !/outputs/
 /outputs/*
 !/outputs/*.cs

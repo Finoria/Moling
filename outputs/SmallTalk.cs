@@ -105,7 +105,7 @@ partial class Pet {
     tip.AddBezier(l,l,new PointF(apex.X*.99f,apex.Y+1),apex);
     tip.AddBezier(apex,new PointF(apex.X,apex.Y+1),end,end);
     using(var edge=new Pen(Color.White,2.1f){LineJoin=LineJoin.Round})
-    using(var fill=new SolidBrush(ink)){g.DrawPath(edge,tip);g.FillPath(fill,tip);}
+    using(var fill=new SolidBrush(InSuit?dress.Cloth:ink)){g.DrawPath(edge,tip);g.FillPath(fill,tip);}
    }
   }
  }

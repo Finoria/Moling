@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "sunny-shell",
+  "name": "晴天蛋",
+  "cut": "shell",
+  "fabric": "#FFCA54",
+  "trim": "#F38C48",
+  "action": "wobble"
+}

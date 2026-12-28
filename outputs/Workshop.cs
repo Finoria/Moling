@@ -102,7 +102,11 @@ partial class World {
   catch(Exception ex){if(workshop!=null)workshop.Dispose();workshop=null;Program.LogError("工坊",ex);}
  }
  void WireToolPet(Pet p){
-  p.win.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Right&&workshop!=null)workshop.Open(p);};
+  p.win.MouseClick+=(s,e)=>{
+   if(e.Button!=MouseButtons.Right)return;
+   if((Control.ModifierKeys&Keys.Shift)!=0||workshop==null)DressUp(p);
+   else workshop.Open(p);
+  };
   p.win.AllowDrop=true;
   p.win.DragEnter+=(s,e)=>Workshop.Accept(e);
   p.win.DragDrop+=(s,e)=>{if(workshop!=null)workshop.Drop(e.Data,p);};
@@ -325,7 +329,14 @@ partial class Workshop:IDisposable {
   fill();query.TextChanged+=(s,e)=>fill();
   query.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&holder.Controls.Count>0){e.SuppressKeyPress=true;((Button)holder.Controls[0]).PerformClick();}};
   if(task==null)desk.End(beside?"独立工坊已就绪。请从旧版托盘点「退出墨灵」，新版会自动接手桌宠。":"拖入文件试试，或者直接交给桌面上的墨灵。",false);
+  if(world.Wardrobe!=null){
+   desk.outfits.Text=chosen==null?"试衣间":"给它换装";desk.outfits.Visible=true;
+   desk.outfits.Click-=OpenOutfit;desk.outfits.Click+=OpenOutfit;
+  }
   query.Focus();
+ }
+ void OpenOutfit(object sender,EventArgs args){
+  Guard(()=>{if(task==null&&!captureActive&&world.Wardrobe!=null){world.DressUp(chosen);desk.Hide();}});
  }
  void Go(string name){
   if(task!=null){desk.Reveal();return;}
@@ -344,6 +355,9 @@ partial class Workshop:IDisposable {
    if(world.Muted||task!=null)return;
    chosen=pet;
    var paths=item.GetData(DataFormats.FileDrop) as string[];
+   if(paths!=null&&paths.Length==1&&world.Wardrobe!=null&&string.Equals(Path.GetExtension(paths[0]),".moling",StringComparison.OrdinalIgnoreCase)){
+    world.DressUp(pet,paths[0]);return;
+   }
    if(paths!=null&&paths.Length>0){DropFiles(paths);return;}
    StoreDrop(item);Pocket();
   });
@@ -357,6 +371,7 @@ sealed class DeskPanel:Form {
  readonly FlowLayoutPanel content=new FlowLayoutPanel();
  readonly Label status=new Label();
  readonly Button stop;
+ internal readonly Button outfits;
  readonly Timer clock=new Timer{Interval=65};
  public Action home,cancel;
  public Action<Action> Guard;
@@ -382,6 +397,9 @@ sealed class DeskPanel:Form {
   Controls.Add(content);
   status.SetBounds(21,486,536,62);status.Anchor=AnchorStyles.Left|AnchorStyles.Bottom|AnchorStyles.Right;status.TextAlign=ContentAlignment.MiddleLeft;status.ForeColor=teal;
   Controls.Add(status);stop=Button(this,"取消",()=>cancel(),72);stop.Location=new Point(470,499);stop.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;stop.Visible=false;
+  outfits=Button(this,"试衣间",()=>{},98,true);outfits.SetBounds(448,497,98,36);
+  outfits.Anchor=AnchorStyles.Bottom|AnchorStyles.Right;outfits.Visible=false;
+  outfits.VisibleChanged+=(s,e)=>status.Width=outfits.Visible?outfits.Left-26:ClientSize.Width-44;
   var back=Button(this,"首页",()=>home(),65);back.SetBounds(18,15,65,34);
   clock.Tick+=(s,e)=>{if(Visible&&WindowState!=FormWindowState.Minimized){Invalidate(new Rectangle(368,0,208,69));if(refresh!=null)refresh();}};
   VisibleChanged+=(s,e)=>{clock.Enabled=Visible;};
@@ -409,6 +427,7 @@ sealed class DeskPanel:Form {
  }
  public static void Clear(Control c){while(c.Controls.Count!=0)c.Controls[0].Dispose();}
  public void Page(string name,string info,Trade role){
+  outfits.Visible=false;status.Width=ClientSize.Width-44;
   refresh=null;action=heading=name;hint=info;job=role;dye=Color.Black;
   Clear(content);content.AutoScrollPosition=Point.Empty;if(!busy)End("",false);Invalidate();
  }
@@ -435,7 +454,7 @@ sealed class DeskPanel:Form {
   p.Disposed+=(s,e)=>b.Dispose();content.Controls.Add(p);return p;
  }
  public void Begin(string label,Trade kind){job=kind;Busy(true);End(label+" …",false);}
- public void Busy(bool on){content.Enabled=!on;busy=stop.Visible=on;status.Width=on?437:536;}
+ public void Busy(bool on){content.Enabled=!on;if(on)outfits.Visible=false;busy=stop.Visible=on;status.Width=on?437:outfits.Visible?outfits.Left-26:ClientSize.Width-44;}
  public void End(string text,bool error){
   status.Text=text;status.ForeColor=error?Color.Firebrick:teal;status.AutoEllipsis=true;
  }

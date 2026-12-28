@@ -67,6 +67,7 @@ partial class Desktop {
  }
 }
 class Program{
+ public static readonly System.Threading.EventWaitHandle OpenCloset=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingClosetRequest");
  public static readonly System.Threading.EventWaitHandle OpenTable=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingTableRequest");
  public static readonly System.Threading.EventWaitHandle OpenWorkshop=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingWorkshopRequest");
  public static readonly System.Threading.EventWaitHandle OpenFishing=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingFishingRequest");
@@ -86,6 +87,7 @@ class Program{
 
  AppDomain.CurrentDomain.UnhandledException+=(s,e)=>LogError("fatal",e.ExceptionObject as Exception);
  Application.EnableVisualStyles();Workshop.Resolve();
+ if(args.Length>0&&args[0]=="dressdemo"){World.DressDemo();return;}
  if(args.Length>0&&args[0]=="workshopcheck"){Workshop.Checks();return;}
  if(args.Length>0&&args[0]=="crowd"){World.CrowdMode(args.Length>1);return;}
  if(args.Length>0&&args[0]=="marathon"){try{World.Marathon();}catch(Exception e){File.AppendAllText("work/marathon.txt",e.ToString());}return;}
@@ -104,6 +106,7 @@ class Program{
  using(var toolsHost=new System.Threading.Mutex(false,@"Local\MolingWorkshopHost01",out toolsFirst)){
  bool requestTools=args.Length>0&&args[0]=="workshop";
  if(requestTools)OpenWorkshop.Set();
+ if(args.Length>0&&args[0]=="dress")OpenCloset.Set();
  if(args.Length>0&&args[0]=="table")OpenTable.Set();
  if(args.Length>0&&args[0]=="fish")OpenFishing.Set();
  // A pre-workshop build can still own the desktop mutex across an update.
@@ -191,6 +194,10 @@ partial class Sprite:Form{
  if(check&&!Visible)ShowLayer();
  }
  static double NextPaint(Pet pet,double t){
+  if(pet.Member!=CelKind.None&&t>=pet.laughAt&&t<pet.laughAt+3.56&&LaughMotion.Local!=null){
+   var motion=LaughMotion.Local;
+   return Math.Min(t+.029,pet.laughAt+.01*motion.Until(motion.Frame(t-pet.laughAt)));
+  }
   // Stagger the animated water and crop tiles instead of repainting a
   // whole meadow together every 120 ms.
   if(pet.lake&&!pet.quickPaint&&pet.particle!=4&&pet.particle!=5){
@@ -471,9 +478,17 @@ partial class Pet{
  float surfaceY=baseY+z*(13-depth*(11.8f+.6f*(float)Math.Sin(t*3+index)));
  using(var pad=new SolidBrush(Color.FromArgb(2,20,20,20)))g.FillEllipse(pad,-17*z,baseY-15*z,34*z,31*z);
  Reflection(g,surfaceY,z,depth,t);
- if(!held&&!flying&&!bubbleRide&&depth<.95f){
+ if(!held&&!flying&&!stacked&&!bubbleRide&&depth<.95f){
  float width=(mode==0?26:31)*z;
- using(var shadow=new SolidBrush(Color.FromArgb((int)(78*(1-depth)),15,20,36)))g.FillEllipse(shadow,-width/2,baseY+(mode==0?5:10)*z,width,6*z);
+ if(FullLook){
+  using(var oval=new GraphicsPath()){
+   oval.AddEllipse(-width*.64f,baseY+9*z,width*1.28f,8*z);
+   using(var fade=new PathGradientBrush(oval)){
+    fade.CenterColor=Color.FromArgb((int)(110*(1-depth)),45,33,10);
+    fade.SurroundColors=new[]{Color.FromArgb(0,45,33,10)};g.FillPath(fade,oval);
+   }
+  }
+ }else using(var shadow=new SolidBrush(Color.FromArgb((int)(78*(1-depth)),15,20,36)))g.FillEllipse(shadow,-width/2,baseY+(mode==0?5:10)*z,width,6*z);
  }
  if(tending){
  g.FillRectangle(Brushes.DarkTurquoise,11,1,12,9);
@@ -491,49 +506,71 @@ partial class Pet{
  var body=g.Save();
  if(depth>.01f)g.SetClip(new RectangleF(-42,-42,84,42+surfaceY),CombineMode.Intersect);
  g.TranslateTransform(0,baseY);
- if(mood==Mood.受惊){
+ float laugh=Giggle(t);
+ bool timedLaugh=laugh>0&&Member!=CelKind.None&&LaughMotion.Local!=null;
+ if(!timedLaugh&&mood==Mood.受惊){
  g.TranslateTransform((float)(2.2*Math.Sin(51*t)),(float)Math.Cos(36*t));
  using(var pen=new Pen(Color.White,1.7f))foreach(int side in new[]{1,-1})g.DrawLines(pen,Poly(side*20,-9,side*23,-5,side*20,0,side*23,5));}
- if(mood==Mood.气鼓鼓)g.ScaleTransform(1.17f+(float)Math.Sin(6*t)*.035f,1.04f);
- if(mood==Mood.哭泣)g.TranslateTransform(0,(float)(1.3*Math.Abs(Math.Sin(t*9))));
+ if(!timedLaugh&&mood==Mood.气鼓鼓)g.ScaleTransform(1.17f+(float)Math.Sin(6*t)*.035f,1.04f);
+ if(!timedLaugh&&mood==Mood.哭泣)g.TranslateTransform(0,(float)(1.3*Math.Abs(Math.Sin(t*9))));
 
- float wave=(float)Math.Sin(t*5+index);
- g.ScaleTransform(z,z);Tilt(g,t);
- float press=(float)squish;
- g.TranslateTransform(0,13*press-(float)hop);
- g.ScaleTransform(1/(1-press),1-press);
+ float wave=timedLaugh?0:(float)Math.Sin(t*5+index);
+ g.ScaleTransform(z,z);
+ // The timed poses already contain the head tilt, squashing and recovery.
+ if(!timedLaugh){
+  Tilt(g,t);
+  if(InSuit||laugh>0)DressPose(g,t,laugh);
+  float press=(float)squish;
+  g.TranslateTransform(0,13*press-(float)hop);
+  g.ScaleTransform(1/(1-press),1-press);
+ }
  if(mode==0){
  using(var pen=new Pen(Color.FromArgb(215,255,255,255),2)){
  for(int i=0;i<2;i++){float x=7+i*8,y=-9-i*8+wave*2;g.DrawLines(pen,Poly(x,y,x+5,y,x,y+5,x+5,y+5));}}
- g.ScaleTransform(.78f,.58f);}
+ if(SpringLook){g.TranslateTransform(0,2.6f);g.ScaleTransform(1,.71f);g.RotateTransform(index%2==0?-84:84);}
+ else if(FullLook){g.TranslateTransform(0,5.2f);g.ScaleTransform(.94f,.6f);}
+ else g.ScaleTransform(.78f,.58f);}
 
  if(!bath&&!fish&&mode==3&&friend==null&&mood==Mood.开心){using(var p=new Pen(Color.White,1.7f)){g.DrawLine(p,17,-16,17,-8);g.DrawLine(p,13,-12,21,-12);}}
+ if(FullLook)g.TranslateTransform(0,-13*wave*.045f);
  g.ScaleTransform(1-wave*.034f,1+wave*.045f);
- var next=Outline(shape);
+ var next=InSuit?DressShape():Outline(shape);
  if(goal!=next||t<changed){
- if(goal==null){Array.Copy(Outline(0),current,N);gap=4.4f;}
- Array.Copy(current,source,N);goal=next;changed=t;startX=eyeX;startY=eyeY;startGap=gap;}
+ bool ready=goal==null&&UseCel;
+ if(goal==null){
+  Array.Copy(FullLook?next:Outline(0),current,N);gap=4.4f;
+  if(FullLook){eyeY=-13.5f;gap=4.7f;}
+ }
+ Array.Copy(current,source,N);goal=next;changed=ready?t-.78:t;startX=eyeX;startY=eyeY;startGap=gap;}
  float u=(float)Math.Min(1,(t-changed)/.78),f=u*u*(3-2*u);
- float squash=(float)Math.Sin(Math.PI*u)*.14f;
- g.ScaleTransform(1+squash,1-squash);
+ float squash=(float)Math.Sin(Math.PI*u)*(FullLook?.07f:.14f);
+ if(!timedLaugh)g.ScaleTransform(1+squash,1-squash);
  for(int i=0;i<N;i++)current[i]=Lerp(source[i],goal[i],f);
- using(var path=new GraphicsPath()){
+ bool puppet=FullLook;
+ if(puppet){
+  if(timedLaugh)LaughMotion.Local.DrawResident(g,t-laughAt);
+  else if(UseCel)CelDraw(g,t,laugh,f,depth);
+  else PuppetDraw(g,t,laugh,mode==0);
+ }
+ else using(var path=new GraphicsPath()){
  path.AddPolygon(Flex(t));
  using(var outline=new Pen(Color.FromArgb(229,255,255,255),3.2f){LineJoin=LineJoin.Round})
- using(var brush=new SolidBrush(ink)){g.DrawPath(outline,path);g.FillPath(brush,path);}
- if(coat>0&&shape==0&&scared<=t)Costume.Detail(g,path,coat,t,false,King||ChosenPin(t)>0);
- if(shape==0||shape==6)using(var shine=new Pen(Color.FromArgb(150,255,255,255),1.8f){StartCap=LineCap.Round,EndCap=LineCap.Round})g.DrawLine(shine,-10,-6,-7,-8);
- float ty=shape==7?-11:shape==8?-6:shape==3||shape==9?4:0;
- eyeY=startY+(ty-startY)*f;eyeX=startX+((shape==2?-3:0)-startX)*f;
- gap=startGap+((shape==5?3:4.4f)-startGap)*f;
+ using(var brush=new SolidBrush(InSuit?(scared>t?Color.LightGray:dress.Cloth):ink)){g.DrawPath(outline,path);g.FillPath(brush,path);}
+ if(InSuit)DressDetail(g,path,t);
+ else if(coat>0&&shape==0&&scared<=t)Costume.Detail(g,path,coat,t,false,King||ChosenPin(t)>0);
+ if(!InSuit&&(shape==0||shape==6))using(var shine=new Pen(Color.FromArgb(150,255,255,255),1.8f){StartCap=LineCap.Round,EndCap=LineCap.Round})g.DrawLine(shine,-10,-6,-7,-8);
+ float ty=InSuit?0:shape==7?-11:shape==8?-6:shape==3||shape==9?4:0;
+ eyeY=startY+(ty-startY)*f;eyeX=startX+((!InSuit&&shape==2?-3:0)-startX)*f;
+ gap=startGap+((!InSuit&&shape==5?3:4.4f)-startGap)*f;
  double blink=(t+index*1.83)%(3.1+index*.22);
- float h=mode==0?2:(shape==4||shape==7?6:7)-(float)(5.5*Math.Max(0,1-Math.Abs(blink-.18)/.105));
+ float h=mode==0?2:(!InSuit&&(shape==4||shape==7)?6:7)-(float)(5.5*Math.Max(0,1-Math.Abs(blink-.18)/.105));
  float range=shape==5||shape==7||shape==2||shape==4?.4f:1;
  float x=eyeX+lookX*range,y=eyeY+lookY*range;if(depth>.05f)y=Math.Min(y,10-13.8f*depth);
- bool simple=shape==0||shape==6||shape==1||shape==3||shape==9;
+ bool simple=InSuit||shape==0||shape==6||shape==1||shape==3||shape==9;
  if(mood==Mood.困倦)h*=.52f;
  if(mood==Mood.受惊)h=8;
- Brush eyes=ink.GetBrightness()>.64f?Brushes.Black:Brushes.White;
+ if(laugh>0)h=Math.Max(1.65f,h*(1-laugh*.67f));
+ Brush eyes=!InSuit&&ink.GetBrightness()>.64f?Brushes.Black:Brushes.White;
  using(var line=new Pen(eyes,1.5f){StartCap=LineCap.Round,EndCap=LineCap.Round}){
  for(int sign=-1;sign<=1;sign+=2){
  float a=x+sign*gap;
@@ -555,7 +592,8 @@ partial class Pet{
  if(mood==Mood.好奇&&sign==1)g.DrawArc(line,a-2,y-7,4,3,210,110);
  }}
  if(simple&&mode!=0){
- if(chewing){float bite=2+(float)Math.Abs(Math.Sin(9*t))*5;g.FillEllipse(Brushes.White,x-4,y+4,8,bite);}
+ if(laugh>0)LaughFace(g,x,y,t);
+ else if(chewing){float bite=2+(float)Math.Abs(Math.Sin(9*t))*5;g.FillEllipse(Brushes.White,x-4,y+4,8,bite);}
  else if(eatEnd>t+Swallow*.5)g.DrawEllipse(line,x-2,y+3,4,3);
  else if(mood==Mood.开心||mood==Mood.害羞)g.DrawArc(line,x-2.4f,y+2,4.8f,4,10,160);
  if(mood==Mood.气鼓鼓){
@@ -565,13 +603,13 @@ partial class Pet{
  if(mood==Mood.孤单)g.DrawArc(line,x-2,y+4,4,3,190,160);
  if(mood==Mood.好奇||mood==Mood.受惊)g.DrawEllipse(line,x-1.15f,y+4,2.3f,mood==Mood.好奇?2:3.6f);
  }}
+ if(!InSuit&&shape==10&&f>.7)using(var pen=new Pen(Color.FromArgb((int)(140*(f-.7)/.3),255,255,255),2)){g.DrawLine(pen,-13,-9,13,-9);g.DrawLine(pen,-4,6,-4,11);g.DrawLine(pen,4,6,4,11);}
+ }
  if(friend!=null&&meetTime>1.2&&meetTime<4.8){
  float top=-19-(float)Math.Sin(meetTime*4)*1.5f;
  using(var heart=new GraphicsPath()){heart.AddBezier(0,top,-12,top-7,-3,top-12,0,top-7);heart.AddBezier(0,top-7,3,top-12,12,top-7,0,top);
  using(var edge=new Pen(Color.White,2))g.DrawPath(edge,heart);g.FillPath(Brushes.HotPink,heart);}}
 
- if(shape==10&&f>.7)using(var pen=new Pen(Color.FromArgb((int)(140*(f-.7)/.3),255,255,255),2)){g.DrawLine(pen,-13,-9,13,-9);g.DrawLine(pen,-4,6,-4,11);g.DrawLine(pen,4,6,4,11);}
- }
  PatDetails(g,t);HandsFree(g,t);ExtrasInk(g,t);LittleFrame(g,t);Souvenir(g,t);
  if(scribe&&mode!=0){
  g.FillRectangle(Brushes.Wheat,9,4,12,10);
@@ -580,18 +618,19 @@ partial class Pet{
  using(var quill=new Pen(Color.DarkCyan,3))g.DrawLine(quill,penX,9,penX+6,-5);
  g.FillEllipse(Brushes.Turquoise,penX+3,-9,6,9);}
  if(King&&mode!=0){
+ var crownPose=g.Save();if(puppet)g.TranslateTransform(0,26-(UseCel?CelHeight:dress.Puppet.face[3]));
  var crown=Poly(-10,-12,-13,-24,-6,-19,0,-28,6,-19,13,-24,10,-12);
  using(var line=new Pen(Color.White,2))g.DrawPolygon(line,crown);
- g.FillPolygon(Brushes.Gold,crown);g.FillEllipse(Brushes.Crimson,-2,-19,4,4);}
+ g.FillPolygon(Brushes.Gold,crown);g.FillEllipse(Brushes.Crimson,-2,-19,4,4);g.Restore(crownPose);}
  if(eatEnd>t){
  float phase=(float)(1-(eatEnd-t)/Swallow);
  if(phase<.47f){
  float f1=Math.Max(0,phase/.47f);
  float radius=3.4f*(1-f1*f1);
- Crumb(g,biteFrom.X*(1-f1),biteFrom.Y*(1-f1)+5*f1,radius);}
+ Crumb(g,biteFrom.X*(1-f1)+(puppet?puppetMouth.X:0)*f1,biteFrom.Y*(1-f1)+(puppet?puppetMouth.Y:5)*f1,radius);}
  }
  if((patUntil>t||hugEnd>t||loveUntil>t)&&scared<=t&&t>=shamUntil){
- float y2=-22+(float)Math.Sin(t*6)*2;
+ float y2=(puppet?-28:-22)+(float)Math.Sin(t*6)*2;
  g.FillEllipse(Brushes.HotPink,-6,y2-3,7,7);g.FillEllipse(Brushes.HotPink,-1,y2-3,7,7);
  g.FillPolygon(Brushes.HotPink,Poly(-6,y2+1,6,y2+1,0,y2+8));}
  if(talkEnd>t){g.FillEllipse(Brushes.White,9,-26,20,13);for(int j=0;j<3;j++)g.FillEllipse(Brushes.Black,13+j*4,-20+(float)Math.Sin(t*7+j),2,2);}
@@ -603,10 +642,11 @@ partial class Pet{
  using(var lens=new Pen(Color.Gold,2)){g.DrawEllipse(lens,9,-6,10,10);g.DrawLine(lens,18,3,23,9);}
  if(((int)partyTime+index)%4<2)using(var pen=new Pen(Color.White,2)){g.DrawArc(pen,-3,-26,6,6,185,240);g.DrawLine(pen,0,-21,0,-19);g.FillEllipse(Brushes.White,-1,-17,2,2);}}
  if(seated==2){
- g.FillPolygon(index%2==0?Brushes.HotPink:Brushes.DeepSkyBlue,Poly(-8,-12,0,-27,8,-12));g.FillEllipse(Brushes.Gold,-2,-29,4,4);
+ var cap=g.Save();if(FullLook)g.TranslateTransform(0,-6);
+ g.FillPolygon(index%2==0?Brushes.HotPink:Brushes.DeepSkyBlue,Poly(-8,-12,0,-27,8,-12));g.FillEllipse(Brushes.Gold,-2,-29,4,4);g.Restore(cap);
  for(int j=0;j<5;j++){float a=(float)((partyTime*.74+j*.27+index*.1)%1);g.FillRectangle(j%2==0?Brushes.Gold:Brushes.HotPink,j%2==0?18+j: -22-j,-28+43*a,3,3);}}
  }
- ToolDetails(g,t);g.Restore(body);HomePlay(g,t);DrawFriend(g,t);DriftMail(g,t);
+ ToolDetails(g,t);g.Restore(body);if(inEnsemble&&foilUntil>t)ShowFoil(g,t);HomePlay(g,t);DrawFriend(g,t);DriftMail(g,t);
  if(depth>.03f){
  float radius=20*z;
  using(var ripple=new Pen(Color.FromArgb((int)(231*depth),227,255,255),Math.Max(1,1.55f*z))){
@@ -729,11 +769,18 @@ class Table:Form{
  foreach(var b in balls){
  if(b.sunk)continue;var state=g.Save();g.TranslateTransform((float)b.x,(float)b.y);
  g.FillEllipse(Brushes.DarkSlateGray,-22,-21,44,44);
- g.FillEllipse(b.p==null?Brushes.White:Brushes.Black,-20,-20,40,40);
+ bool dressed=b.p!=null&&b.p.FullLook;
+ if(dressed){
+  using(var paint=new SolidBrush(b.p.dress.Cloth))g.FillEllipse(paint,-20,-20,40,40);
+  var pose=g.Save();
+  using(var clip=new GraphicsPath()){clip.AddEllipse(-20,-20,40,40);g.SetClip(clip,CombineMode.Intersect);}
+  g.TranslateTransform(0,4);g.ScaleTransform(1.13f,1.07f);
+  b.p.MiniLook(g,watch.Elapsed.TotalSeconds,false);g.Restore(pose);
+ }else g.FillEllipse(b.p==null?Brushes.White:Brushes.Black,-20,-20,40,40);
  if(b.p!=null){
  using(var pen=new Pen(Pet.Colors[1+b.p.index%5],3))g.DrawEllipse(pen,-19,-19,38,38);
- for(int j=-1;j<=1;j+=2)g.FillEllipse(Brushes.White,j*6-2+(float)(b.u/500),-8,5,8);
- g.DrawString((b.p.index+1).ToString(),SystemFonts.DefaultFont,Brushes.White,-4,2);
+ if(!dressed)for(int j=-1;j<=1;j+=2)g.FillEllipse(Brushes.White,j*6-2+(float)(b.u/500),-8,5,8);
+ g.DrawString((b.p.index+1).ToString(),SystemFonts.DefaultFont,dressed?Brushes.SaddleBrown:Brushes.White,-4,2);
  }else if(aiming){
  float dx=(float)b.x-pull.X,dy=(float)b.y-pull.Y;float len=Math.Max(1,(float)Math.Sqrt(dx*dx+dy*dy));
  using(var guide=new Pen(Color.White,2){DashStyle=DashStyle.Dot})g.DrawLine(guide,0,0,dx/len*175,dy/len*175);
@@ -895,14 +942,17 @@ partial class World:ApplicationContext{
  if(f.ShowDialog()==DialogResult.OK){a.edge=draft.edge;a.win.Hide();Save();}
  draft.win.Dispose();}}
  Pet pressed;Point downAt,dragLast;
+ bool cycleOnTap;
  double dragTime,sx,sy;
  void Press(Pet p,Point pos,double t){
  if(paused||hidden||held!=null||pressed!=null||p.recycled)return;
+ if(take!=null&&take.Slot(p)>=0)StopAct();
+ cycleOnTap=(Control.ModifierKeys&Keys.Control)!=0;
  pressed=p;downAt=dragLast=pos;dragTime=t;sx=sy=0;p.win.Capture=true;
  }
  void Drag(Point pos,double t){
  if(pressed==null&&held==null)return;
- if(pressed!=null&&Distance(pos,downAt)>=6){var p=pressed;pressed=null;Grab(p);}
+ if(pressed!=null&&Distance(pos,downAt)>=6){var p=pressed;pressed=null;p.lastDressTap=-50;Grab(p);}
  double dt=t-dragTime;
  if(dt<.004)return;
  double k=1-Math.Exp(-dt*27);
@@ -911,11 +961,14 @@ partial class World:ApplicationContext{
  }
  void Pat(Pet p,double t){
  if(t>=p.patUntil){Lucky(FindReason.Company,p);Touch(p,false);Note(p,null,"摸头","被鼠标摸了摸头",0,15,0,true);p.mind.feelings[3]*=.4;Familiar(1.2);p.trust=Math.Min(6,p.trust+.18);p.happy=Math.Min(100,p.happy+3);}
+ if(club!=null&&p.inEnsemble)club.Greet(p,t);
  GentlePat(p,t);p.angry=p.cry=p.scared=p.runEnd=0;p.joy=t+6;p.contactAfter=t+5;p.patUntil=t+1.65;
  }
  void Release(Point pos,double t,bool desktop){
  Drag(pos,t);
- if(pressed!=null){var tap=pressed;pressed=null;tap.win.Capture=false;Pat(tap,t);return;}
+ if(pressed!=null){var tap=pressed;pressed=null;tap.win.Capture=false;
+ if(cycleOnTap&&tap.CycleMember(t))return;
+ Pat(tap,t);DressTap(tap,pos,t);return;}
  if(held==null)return;
  double v=Math.Sqrt(sx*sx+sy*sy);
  if((land!=null&&land.At(pos.X,pos.Y)>0)||v<560||!desktop||bin!=null&&Near(pos,bin.pos)||homes.Exists(h=>Near(pos,h.pos))||land==null&&Array.Exists(ponds,a=>a.Inside(pos))||patches.Exists(z=>z.spec.done>=1&&z.spec.kind<=Craft.Field&&z.tile.Inside(pos))){Drop(pos,desktop);return;}
@@ -936,6 +989,7 @@ partial class World:ApplicationContext{
  if(p.py-p.height<33){p.py=p.height+33;p.vy=Math.Abs(p.vy)*.5;p.lift=-Math.Abs(p.lift)*.55;}
  if(p.height<=0&&p.lift<0){p.height=0;p.rebounds++;p.lift*=-.59;p.vx*=.7;p.vy*=.7;p.land=t;
  if(p.lift<48||p.rebounds>=6){p.flying=false;p.freeAt=new Point((int)p.px,(int)p.py);Begin(p,6,0,4);p.scared=t+.8;Landed(p,t);}}}
+ if(p.inEnsemble)BumpCast(p,t);
  p.point=new Point((int)p.px,(int)(p.py-p.height));p.mode=1;p.shape=6;p.pace=0;p.interrupt=true;p.activity="弹跳";p.fish=p.bath=p.tending=false;}
  void Grab(Pet p){
  if(held!=null||p.recycled||hidden||paused)return;
@@ -991,7 +1045,7 @@ partial class World:ApplicationContext{
  if(lab==0)foreach(var pet in pets)WireToolPet(pet);
  WatchFiles();var worker=new System.Threading.Thread(ScanLoop){IsBackground=true};
  worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
- if(lab==0)StartWorkshop();
+ if(lab==0){StartWorkshop();LoadDresses(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Moling","Outfits","closet.json"));}
  var menu=MakeTray(workshop);
  tray.Icon=Program.Badge;tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Middle)Inspect(pets[0]);};tray.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Play();};tray.ContextMenuStrip=menu;tray.Visible=true;Status();if(recovered||protectSave)tray.ShowBalloonTip(4000,"墨灵存档",protectSave?"存档无法读取，本次已关闭写入，保留原件。":"已从备用存档恢复。",ToolTipIcon.Info);
  timer.Tick+=(s,e)=>Tick();timer.Start();
@@ -1276,6 +1330,7 @@ partial class World:ApplicationContext{
  if(lab!=0||a.mate!=b.index||b.mate!=a.index||!Happy(a,t)||!Happy(b,t)||a.together<600||roll>=.01||pets.Length>=1024)return false;
  foreach(var child in pets)if((child.parentA==a.index||child.parentB==a.index)&&child.Little)return false;
  int id=pets.Length;GrowTo(id+1);Pet baby=pets[id];baby.parentA=a.index;baby.parentB=b.index;baby.birth=DateTime.UtcNow.Ticks;baby.homeId=a.homeId;baby.mind.clan=a.mind.clan;
+ if(outfits!=null)outfits.ApplyOne(baby);
  baby.px=a.point.X;baby.py=a.point.Y;baby.placed=true;baby.point=a.point;baby.mind.childhood=1;Note(baby,a,"出生","出生了，双亲是"+a.Nick+"和"+b.Nick,0,25,0,false);
  a.together=b.together=0;baby.loveUntil=a.loveUntil=b.loveUntil=t+12;
  Remember(a,"迎来 "+(id+1)+" 号小墨灵");Remember(b,"迎来 "+(id+1)+" 号小墨灵");Remember(baby,"来到了桌面");
@@ -1509,9 +1564,15 @@ partial class World:ApplicationContext{
  var bounds=Screen.PrimaryScreen.WorkingArea;p.point=new Point(Math.Max(25,Math.Min(bounds.Right-25,p.point.X)),Math.Max(33,Math.Min(bounds.Bottom-25,p.point.Y)));
  p.interrupt=true;p.mode=1;p.shape=0;p.fish=p.bath=p.tending=false;p.poolTarget=Point.Empty;
  }
- public static bool Moving=true; void Tick(){ if(Program.OpenTable.WaitOne(0))Play();Moving=!paused;
+ public static bool Moving=true;
+ void Tick(){
+ if(closing)return;
+ if(Program.OpenTable.WaitOne(0))Play();Moving=!paused;
  double t=clock.Elapsed.TotalSeconds,dt=Math.Max(0,Math.Min(.2,t-lastTime));lastTime=t;
  if(workshop!=null&&Program.OpenWorkshop.WaitOne(0))workshop.Open(null);
+ if(outfits!=null&&!capturing&&!presenting&&Program.OpenCloset.WaitOne(0))DressUp();
+ if(take!=null&&(paused||hidden||presenting||capturing||Editing))StopAct();
+ if(club!=null&&(hidden||presenting||capturing||!ready||Editing))club.Hide();
  if(capturing){timer.Interval=100;return;}
  BayStep(t,dt);ClearInputs(t);
  if(hidden||presenting){HideShoal();if(toy!=null||queuedToy>=0)PutAway(t);stocking.win.Hide();card.win.Hide();berry.win.Hide();board.win.Hide();CloseStreets(false);EndPick();CloseRooms(false);if(Editing)brush.Close();foreach(var tile in terrain)tile.win.Hide();CleanWorks(false);foreach(var i in islands)i.house.win.Hide();foreach(var a in sky)a.win.Hide();foreach(var a in rockets)a.win.Hide();foreach(var cloud in smoke)cloud.win.Hide();flecks.win.Hide();foreach(var f in food)f.win.Hide();wasDesktop=false;scene.win.Hide();foreach(var lake in ponds)lake.win.Hide();foreach(var p in pets)p.win.Hide();timer.Interval=250;return;}
@@ -1529,7 +1590,8 @@ partial class World:ApplicationContext{
  foreach(var cloud in smoke){if(t<cloud.left&&desktop)cloud.win.PaintAt(cloud,t,true);else cloud.win.Hide();}
  bool fast=dt>0&&Distance(previousMouse,mouse)>Math.Max(12,dt*950)&&t>.3;previousMouse=mouse;
  DesktopLife(t,dt,mouse,desktop);Follow(t,dt,mouse);SkyTowns(t,dt);if(!Editing)Crew(t,dt,mouse,desktop);Nearby(t);Minds(t,dt,desktop,mouse);
- LifeStep(t,dt,desktop,mouse);
+ if(club!=null)club.Advance(t,dt);
+ AdvanceAct(t,dt);LifeStep(t,dt,desktop,mouse);
  foreach(var tile in terrain)tile.win.PaintAt(tile,t,true);PaintWorks(t);Streets(t);SwimBay(t,dt,desktop?mouse:absent);
  Gather(t,dt);Picnic(t,dt,mouse,desktop);ShowLetter(t);Sky(t);
  if(underway&&party<3)scene.win.PaintAt(scene,t,true);
@@ -1541,7 +1603,9 @@ partial class World:ApplicationContext{
  foreach(var p in pets){
  if(p.busy||p.island!=null||p.recycled||p.playing)continue;
  if(p==pressed||p.flying){p.interrupt=true;continue;}Step(p,t);if(p.busy)continue;
- if(!sandbox)Contact(p,mouse,desktop,t);else p.interrupt=false;
+ if(!p.inEnsemble||!AnswerSound(p,t)&&!(club!=null&&club.Accompany(p,t,desktop,mouse))){
+  if(!sandbox)Contact(p,mouse,desktop,t);else p.interrupt=false;
+ }
  p.target=p.point;}
  if(!sandbox)Feed(t);
  foreach(var p in pets){if(p.busy||p.island!=null||p.recycled||p.playing||p==pressed)continue;if(p.flying)Flight(p,dt,t);else Walk(p,dt);
@@ -1560,6 +1624,8 @@ partial class World:ApplicationContext{
  if(!p.perched)p.onWindow=p.island==null?P.Zero:p.island.handle;
  if(!p.perched&&p.onWindow!=P.Zero&&GetAncestor(Sprite.WindowFromPoint(p.point),2)!=p.onWindow)p.onWindow=P.Zero;
  Immerse(p,dt);
+ p.UpdateMember(t,false);
+ if(p.inEnsemble){p.CostumeAct(t);if(club!=null)club.Pose(p,t,mouse);ActPose(p,t,mouse);}
  p.win.PaintAt(p,t,true);
  active|=p.win.Exposed&&p.mode!=0&&(!p.perched||ride==null||ride.speed>20||ride.duck>.02||ride.visible<1||ride.relief!=null);
  }
@@ -1568,7 +1634,11 @@ partial class World:ApplicationContext{
  int interval=paused?120:active||desktop||held!=null?15:ride!=null&&!ride.concealed?31:45;
  if(timer.Interval!=interval)timer.Interval=interval;
  }
- protected override void ExitThreadCore(){closing=true;if(workshop!=null)workshop.Dispose();CloseBay();if(rehearsal!=null&&!rehearsal.IsDisposed)rehearsal.Close();if(gallery!=null&&!gallery.IsDisposed)gallery.Close();if(proof!=null)proof.Dispose();card.win.Dispose();EndScene(clock.Elapsed.TotalSeconds);if(toyRoom!=null&&!toyRoom.IsDisposed)toyRoom.Close();toyTile.win.Dispose();stocking.win.Dispose();berry.win.Dispose();EndRide(clock.Elapsed.TotalSeconds);if(archive!=null&&!archive.IsDisposed)archive.Close();board.win.Dispose();CloseStreets(true);EndAllErrands();EndPick();CloseRooms(true);if(carrier!=null)carrier.Dispose();audio.Stop();if(brush!=null)brush.Dispose();ClearTiles();CleanWorks(true);foreach(var i in islands)i.house.win.Dispose();if(viewer!=null)viewer.Close();if(book!=null&&!book.IsDisposed)book.Close();foreach(var a in sky)a.win.Dispose();foreach(var a in rockets)a.win.Dispose();foreach(var cloud in smoke)cloud.win.Dispose();if(table!=null)table.Close();flecks.win.Dispose();foreach(var f in food)f.win.Dispose();scene.win.Dispose();Save();foreach(var lake in ponds)lake.win.Dispose();timer.Stop();tray.Visible=false;var popup=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tray.Dispose();if(popup!=null)popup.Dispose();foreach(var p in pets)p.win.Dispose();base.ExitThreadCore();}
+ protected override void ExitThreadCore(){
+ // Closing forms can pump queued Windows messages. Stop repainting before releasing any sprites.
+ if(closing)return;
+ closing=true;timer.Stop();StopAct();if(club!=null)club.Dispose();
+ if(closet!=null)closet.Dispose();if(workshop!=null)workshop.Dispose();CloseBay();if(rehearsal!=null&&!rehearsal.IsDisposed)rehearsal.Close();if(gallery!=null&&!gallery.IsDisposed)gallery.Close();if(proof!=null)proof.Dispose();card.win.Dispose();EndScene(clock.Elapsed.TotalSeconds);if(toyRoom!=null&&!toyRoom.IsDisposed)toyRoom.Close();toyTile.win.Dispose();stocking.win.Dispose();berry.win.Dispose();EndRide(clock.Elapsed.TotalSeconds);if(archive!=null&&!archive.IsDisposed)archive.Close();board.win.Dispose();CloseStreets(true);EndAllErrands();EndPick();CloseRooms(true);if(carrier!=null)carrier.Dispose();audio.Stop();if(brush!=null)brush.Dispose();ClearTiles();CleanWorks(true);foreach(var i in islands)i.house.win.Dispose();if(viewer!=null)viewer.Close();if(book!=null&&!book.IsDisposed)book.Close();foreach(var a in sky)a.win.Dispose();foreach(var a in rockets)a.win.Dispose();foreach(var cloud in smoke)cloud.win.Dispose();if(table!=null)table.Close();flecks.win.Dispose();foreach(var f in food)f.win.Dispose();scene.win.Dispose();Save();foreach(var lake in ponds)lake.win.Dispose();tray.Visible=false;var popup=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tray.Dispose();if(popup!=null)popup.Dispose();foreach(var p in pets)p.win.Dispose();base.ExitThreadCore();}
  [DllImport("user32.dll")]static extern P SendMessage(P hwnd,int msg,P w,P l);
  void CheckNew(){
  var actor=pets[2];actor.placed=true;actor.recycled=false;actor.job=0;actor.mode=1;actor.patUntil=0;

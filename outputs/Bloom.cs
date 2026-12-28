@@ -85,7 +85,7 @@ partial class World {
     path.AddBezier(7,-8,half,-h,half,-h,length-7,-8);
     path.AddLine(length-7,-8,length-7,8);
     path.AddBezier(length-7,8,half,h,half,h,7,8);path.CloseFigure();
-    using(var brush=new SolidBrush(Mix(a.ink,b.ink,.5)))g.FillPath(brush,path);
+    using(var brush=new SolidBrush(Mix(a.dress==null?a.ink:a.dress.Cloth,b.dress==null?b.ink:b.dress.Cloth,.5)))g.FillPath(brush,path);
     using(var edge=new Pen(Color.White,1.25f))g.DrawPath(edge,path);
    }
    g.Restore(state);break;
@@ -120,7 +120,7 @@ partial class World {
    var p=pets[chooser.SelectedIndex];var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
    var state=g.Save();g.TranslateTransform(39,42);g.ScaleTransform(1.32f,1.32f);
    // Separate portrait state, so opening the book cannot reset a live morph.
-   portrait.index=p.index;portrait.mood=p.mood;portrait.lookX=p.lookX;portrait.lookY=p.lookY;portrait.ink=p.ink.A==0?Pet.Colors[0]:p.ink;
+   portrait.CopyLook(p);portrait.coat=p.coat;portrait.index=p.index;portrait.mood=p.mood;portrait.lookX=p.lookX;portrait.lookY=p.lookY;portrait.ink=p.ink.A==0?Pet.Colors[0]:p.ink;
    portrait.Draw(g,frameTime);g.Restore(state);
    using(var font=new Font("Microsoft YaHei UI",23,FontStyle.Bold,GraphicsUnit.Pixel))
    using(var dark=new SolidBrush(Color.FromArgb(28,74,72))){
