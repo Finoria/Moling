@@ -343,26 +343,29 @@ partial class World {
    if(pos>1){box.Select(Math.Min(pos,box.TextLength),0);box.ScrollToCaret();}
   }
  }
- void SocietyMenu(ContextMenuStrip menu){
-  menu.Items.Add("博物馆 · 家谱与历史回放",null,(s,e)=>Museum(pets[0]));
-  menu.Items.Add("墨灵观察册",null,(s,e)=>{Inspect(pets[0]);tabs.SelectedIndex=0;});
-  menu.Items.Add("两岸议事与因果手记",null,(s,e)=>{Inspect(pets[0]);tabs.SelectedIndex=4;});
-  menu.Items.Add("社会沙盘 · 独立试玩",null,(s,e)=>System.Diagnostics.Process.Start(Application.ExecutablePath,"story"));
-  menu.Items.Add("千灵原野 · 独立千只压力沙盘",null,(s,e)=>System.Diagnostics.Process.Start(Application.ExecutablePath,"crowd"));
+ void SocietyMenu(ToolStripMenuItem journal,ToolStripMenuItem games,ToolStripMenuItem prefs){
+  journal.DropDownItems.Add("两岸议事与因果手记",null,(s,e)=>{Inspect(pets[0]);tabs.SelectedIndex=4;}).Name="notes";
+  journal.DropDownItems.Add("博物馆 · 家谱与历史回放",null,(s,e)=>Museum(pets[0])).Name="museum";
+  games.DropDownItems.Add("给屏幕外写信",null,(s,e)=>{if(!CallQuestion(frameTime))tray.ShowBalloonTip(2400,"先等一下","需要开启鼠标研究、至少三只空闲居民，并等待集会结束。",ToolTipIcon.Info);}).Name="letter";
+  games.DropDownItems.Add(new ToolStripSeparator());
+  var labMenu=new ToolStripMenuItem("独立沙盘"){Name="sandbox"};games.DropDownItems.Add(labMenu);
+  labMenu.DropDownItems.Add("社会沙盘 · 独立试玩",null,(s,e)=>System.Diagnostics.Process.Start(Application.ExecutablePath,"story"));
+  labMenu.DropDownItems.Add("千灵原野 · 千只压力测试",null,(s,e)=>System.Diagnostics.Process.Start(Application.ExecutablePath,"crowd"));
+  var options=prefs.DropDownItems;
   var music=new ToolStripMenuItem("跟随系统音乐"){Checked=city.listen,CheckOnClick=true};
-  audio.enabled=city.listen;audio.Start();
+  audio.enabled=city.listen;if(!testing)audio.Start();
   music.CheckedChanged+=(s,e)=>{audio.enabled=city.listen=music.Checked;};
-  menu.Items.Add(music);menu.Opening+=(s,e)=>music.Text="跟随系统音乐 · "+audio.status;
-  var watch=new ToolStripMenuItem("观察模式 · 单击查看"){CheckOnClick=true};watch.CheckedChanged+=(s,e)=>observe=watch.Checked;menu.Opening+=(s,e)=>watch.Checked=observe;menu.Items.Add(watch);
+  options.Add(music);prefs.DropDownOpening+=(s,e)=>music.Text="跟随系统音乐 · "+audio.status;
+  var watch=new ToolStripMenuItem("观察模式 · 单击查看"){CheckOnClick=true};watch.CheckedChanged+=(s,e)=>observe=watch.Checked;prefs.DropDownOpening+=(s,e)=>watch.Checked=observe;options.Add(watch);
+  options.Add(new ToolStripSeparator());
   var toggle=new ToolStripMenuItem("空岛建设"){CheckOnClick=true,Checked=city.islands};
-  toggle.CheckedChanged+=(s,e)=>{city.islands=toggle.Checked;if(!city.islands)foreach(var i in islands.ToArray())Retire(i,false);};menu.Items.Add(toggle);
+  toggle.CheckedChanged+=(s,e)=>{city.islands=toggle.Checked;if(!city.islands)foreach(var i in islands.ToArray())Retire(i,false);};options.Add(toggle);
   var study=new ToolStripMenuItem("鼠标研究 · 本地统计"){CheckOnClick=true,Checked=city.watch};
   study.CheckedChanged+=(s,e)=>{city.watch=study.Checked;if(!city.watch){if(writingQuestion)Finish(frameTime);modelUntil=0;previousSample=absent;}};
-  menu.Items.Add(study);
-  menu.Items.Add("给屏幕外写信",null,(s,e)=>{if(!CallQuestion(frameTime))tray.ShowBalloonTip(2400,"先等一下","需要开启鼠标研究、至少三只空闲居民，并等待集会结束。",ToolTipIcon.Info);});
+  options.Add(study);
   var builds=new ToolStripMenuItem("文具城 · 自主建设"){CheckOnClick=true,Checked=city.urban};
-  builds.CheckedChanged+=(s,e)=>{city.urban=builds.Checked;if(!city.urban){StopConstruction();CloseStreets(false);}};menu.Items.Add(builds);
-  var smart=new ToolStripMenuItem("自主评分作息"){CheckOnClick=true,Checked=city.smart};smart.CheckedChanged+=(s,e)=>city.smart=smart.Checked;menu.Items.Add(smart);
+  builds.CheckedChanged+=(s,e)=>{city.urban=builds.Checked;if(!city.urban){StopConstruction();CloseStreets(false);}};options.Add(builds);
+  var smart=new ToolStripMenuItem("自主评分作息"){CheckOnClick=true,Checked=city.smart};smart.CheckedChanged+=(s,e)=>city.smart=smart.Checked;options.Add(smart);
  }
 }
 partial class Pet {

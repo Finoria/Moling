@@ -122,20 +122,22 @@ partial class World {
  WorkOrder work;
  Builder planner;
  static readonly string[] tasksInk={"挖水池","开垦田地","铺纸","建鼠标神像","咬碎文件","合力搬运","拼字母","想让你看看它"};
- void SetupWorks(ContextMenuStrip menu){
-  menu.Items.Add("墨灵搬运 · 拖一个桌面图标",null,(s,e)=>PickIcon());
-  var plan=new ToolStripMenuItem("玩家建造模式");menu.Items.Add(plan);
-  plan.DropDownItems.Add("地形画笔 · 水池",null,(s,e)=>OpenBrush(1));
-  plan.DropDownItems.Add("地形画笔 · 田地",null,(s,e)=>OpenBrush(2));
-  plan.DropDownItems.Add("橡皮擦",null,(s,e)=>OpenBrush(0));
+ void SetupWorks(ToolStripMenuItem plan){
+  plan.DropDownItems.Add("地形画笔 · 水池",null,(s,e)=>OpenBrush(1)).Name="water";
+  plan.DropDownItems.Add("地形画笔 · 田地",null,(s,e)=>OpenBrush(2)).Name="plant";
+  plan.DropDownItems.Add("橡皮擦",null,(s,e)=>OpenBrush(0)).Name="eraser";
   foreach(var k in new[]{Craft.Paper,Craft.Monument}){
-   var kind=k;plan.DropDownItems.Add(tasksInk[(int)kind]+"…",null,(s,e)=>PlanCraft(kind));
+   var kind=k;plan.DropDownItems.Add(kind==Craft.Paper?"铺纸 · 按住 Shift 在纸上教暗号":tasksInk[(int)kind]+"…",null,(s,e)=>PlanCraft(kind)).Name=kind==Craft.Paper?"paper":"statue";
   }
-  plan.DropDownItems.Add("撤销最后一次放置",null,(s,e)=>{if(patches.Count>0)RemovePatch(patches.Last());});
-  plan.DropDownItems.Add("擦净纸张",null,(s,e)=>{foreach(var z in patches){CancelLesson(z);z.spec.dots.Clear();z.tile.win.RefreshInk();}});
+  plan.DropDownItems.Add(new ToolStripSeparator());
+  plan.DropDownItems.Add("撤销最后一次放置",null,(s,e)=>{if(patches.Count>0)RemovePatch(patches.Last());}).Name="undo";
+  plan.DropDownItems.Add("擦净纸张",null,(s,e)=>{foreach(var z in patches){CancelLesson(z);z.spec.dots.Clear();z.tile.win.RefreshInk();}}).Name="wipe";
+  plan.DropDownItems.Add(new ToolStripSeparator());
+  plan.DropDownItems.Add("墨灵搬运 · 拖一个桌面图标",null,(s,e)=>PickIcon()).Name="move";
   foreach(var k in new[]{Craft.Letters,Craft.Hello}){
    var kind=k;groupMenu.DropDownItems.Add(kind==Craft.Letters?"排队拼字母":"招手和写字",null,(s,e)=>{Finish(clock.Elapsed.TotalSeconds);Request(kind);});
   }
+  if(testing)return;
   actionLayer.paint=DrawAction;noteLayer.paint=DrawWord;
   foreach(var b in city.plots.ToArray())if(b.kind>Craft.Field)AddPatch(b);
  }

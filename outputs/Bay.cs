@@ -209,11 +209,11 @@ partial class World {
  bool usingDesk;
  int announced=-1;
  double sparkleEnd;
- void AddBay(ContextMenuStrip menu){
+ void AddBay(ToolStripMenuItem games,ToolStripMenuItem journal){
   var play=new ToolStripMenuItem("墨灵钓鱼");play.Click+=(s,e)=>ShowBay(0);
   var collection=new ToolStripMenuItem("玩家收藏柜");collection.Click+=(s,e)=>ShowBay(2);
-  menu.Items.Insert(1,play);menu.Items.Insert(2,collection);
-  menu.Opening+=(s,e)=>collection.Text="玩家收藏柜  "+stash.Count()+" / 24"+(stash.unseen!=0?"   ·   有新收藏":"");
+  play.Name="fish";collection.Name="case";games.DropDownItems.Add(play);journal.DropDownItems.Add(collection);
+  journal.DropDownOpening+=(s,e)=>collection.Text="玩家收藏柜  "+stash.Count()+" / 24"+(stash.unseen!=0?"   ·   有新收藏":"");
  }
  void ShowBay(int page){
   if(bay==null||bay.IsDisposed)bay=new BayWindow(this,false);

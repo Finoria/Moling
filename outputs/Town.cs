@@ -64,6 +64,7 @@ partial class World {
   var sponsor=people.OrderByDescending(p=>p.mind.rep+p.mind.traits[7]*.1).First();
   // Shortages, isolation and fear can bring a public service ahead of its turn.
   var scores=new[]{32,82,66,39,51,37,36,28,41,24,27,31,42,12};
+  if(workshopDistrict>=0)scores[workshopDistrict]+=16;
   if(FreeFood(k)<3)scores[4]+=25;
   if(people.Any(p=>p.mind.feelings[3]>24||p.mind.feelings[1]>36))scores[5]+=27;
   if(people.Average(p=>p.alone)>90)scores[6]+=19;

@@ -278,17 +278,19 @@ partial class World {
  double CompanyScore(Pet p){
   return Reaction(p)+p.mind.BondLevel()*1.5+(city.preferred==p.index?60:0)-p.mind.slips*(p.index%8==0?2:.25)+Math.Min(5,p.mind.company/90);
  }
- void CompanionMenu(ContextMenuStrip menu){
-  var item=new ToolStripMenuItem("桌边小事");menu.Items.Insert(0,item);
+ void CompanionMenu(ToolStripMenuItem item){
+  item.DropDownItems.Add(new ToolStripSeparator());
   item.DropDownItems.Add("请一只墨灵送墨果",null,(s,e)=>{askPhoto=false;askFruit=true;nextMoment=0;});
   SetUpAlbum(item);ToyMenu(item);
   item.DropDownItems.Add("桌边小剧场 · 试玩八幕",null,(o,e)=>ShowStage());
-  item.DropDownItems.Add("铺纸 · 按住 Shift 在纸上教暗号",null,(o,e)=>PlanCraft(Craft.Paper));
+  item.DropDownItems.Add(new ToolStripSeparator());
   var enabled=new ToolStripMenuItem("窗口陪班"){CheckOnClick=true,Checked=city.accompany};
   enabled.CheckedChanged+=(s,e)=>{city.accompany=enabled.Checked;if(!city.accompany)EndRide(clock.Elapsed.TotalSeconds);};
   item.DropDownItems.Add(enabled);
   var recall=item.DropDownItems.Add("下班",null,(s,e)=>{double t=clock.Elapsed.TotalSeconds;EndRide(t);nextRide=t+300;});
   item.DropDownOpening+=(s,e)=>{recall.Enabled=ride!=null;recall.Text=ride==null?"暂无墨灵陪班":ride.pet.Nick+"下班 · 休息五分钟";};
   item.DropDownItems.Add("抱到窗口侧边上班，按住 Shift 拖回").Enabled=false;
+  item.DropDownItems.Add(new ToolStripSeparator());
+  item.DropDownItems.Add("找回回收站里的墨灵",null,(s,e)=>{foreach(var p in pets)if(p.recycled){p.recycled=false;p.placed=false;p.job=-1;}Status();});
  }
 }

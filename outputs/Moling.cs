@@ -68,6 +68,7 @@ partial class Desktop {
 }
 class Program{
  public static readonly System.Threading.EventWaitHandle OpenTable=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingTableRequest");
+ public static readonly System.Threading.EventWaitHandle OpenWorkshop=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingWorkshopRequest");
  public static readonly System.Threading.EventWaitHandle OpenFishing=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\MolingFishingRequest");
  public static readonly Icon Badge=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(P c);
@@ -84,7 +85,8 @@ class Program{
  SetProcessDpiAwarenessContext(new P(-4));
 
  AppDomain.CurrentDomain.UnhandledException+=(s,e)=>LogError("fatal",e.ExceptionObject as Exception);
- Application.EnableVisualStyles();
+ Application.EnableVisualStyles();Workshop.Resolve();
+ if(args.Length>0&&args[0]=="workshopcheck"){Workshop.Checks();return;}
  if(args.Length>0&&args[0]=="crowd"){World.CrowdMode(args.Length>1);return;}
  if(args.Length>0&&args[0]=="marathon"){try{World.Marathon();}catch(Exception e){File.AppendAllText("work/marathon.txt",e.ToString());}return;}
  if(args.Length>0&&args[0]=="stress"){try{World.Stress();}catch(Exception e){File.WriteAllText("work/stress.txt",e.ToString());}return;}
@@ -98,8 +100,14 @@ class Program{
  if(args.Length>0&&args[0]=="story"){World.StoryMode();return;}
  if(args.Length>0 && args[0]=="test"){try{World.Test();}catch(Exception ex){File.WriteAllText("work/test.txt",ex.ToString());}return;}
  bool first;using(var m=new System.Threading.Mutex(true,"Local\\MolingDesktop01",out first)){
+ bool toolsFirst;
+ using(var toolsHost=new System.Threading.Mutex(false,@"Local\MolingWorkshopHost01",out toolsFirst)){
+ bool requestTools=args.Length>0&&args[0]=="workshop";
+ if(requestTools)OpenWorkshop.Set();
  if(args.Length>0&&args[0]=="table")OpenTable.Set();
  if(args.Length>0&&args[0]=="fish")OpenFishing.Set();
+ // A pre-workshop build can still own the desktop mutex across an update.
+ if(!first&&requestTools&&toolsFirst)first=Workshop.BesideOlderBuild(m);
  if(first){
  Application.ThreadException+=(s,e)=>{LogError("UI",e.Exception);using(var dialog=new ThreadExceptionDialog(e.Exception)){
   if(dialog.ShowDialog()==DialogResult.Abort)Application.Exit();
@@ -107,7 +115,7 @@ class Program{
  int count=0;
  if(args.Length>0&&args[0].StartsWith("lab"))int.TryParse(args[0].Substring(3),out count);
  if(count!=8&&count!=30&&count!=50&&count!=100)count=0;
- Application.Run(new World(false,count));}}
+ Application.Run(new World(false,count));}}}
  }
 }
 partial class Sprite:Form{
@@ -598,7 +606,7 @@ partial class Pet{
  g.FillPolygon(index%2==0?Brushes.HotPink:Brushes.DeepSkyBlue,Poly(-8,-12,0,-27,8,-12));g.FillEllipse(Brushes.Gold,-2,-29,4,4);
  for(int j=0;j<5;j++){float a=(float)((partyTime*.74+j*.27+index*.1)%1);g.FillRectangle(j%2==0?Brushes.Gold:Brushes.HotPink,j%2==0?18+j: -22-j,-28+43*a,3,3);}}
  }
- g.Restore(body);HomePlay(g,t);DrawFriend(g,t);DriftMail(g,t);
+ ToolDetails(g,t);g.Restore(body);HomePlay(g,t);DrawFriend(g,t);DriftMail(g,t);
  if(depth>.03f){
  float radius=20*z;
  using(var ripple=new Pen(Color.FromArgb((int)(231*depth),227,255,255),Math.Max(1,1.55f*z))){
@@ -778,7 +786,6 @@ partial class World:ApplicationContext{
  }
  }
 
- ToolStripItem hide;
  bool hidden,paused;
  int forced=-1,tint=-1;
  static readonly string[] names={"墨水团","小方糖","鼠标光标","水滴","扁平薄膜","细长线条","圆球","弹簧","扇形","文件夹轮廓","回收站"};
@@ -796,6 +803,7 @@ partial class World:ApplicationContext{
  if(p.birth>0)item.DropDownItems.Add("双亲 "+(p.parentA+1)+" 号和 "+(p.parentB+1)+" 号 · 成长 "+(int)(p.Growth(DateTime.UtcNow.Ticks)*100)+"%");
  foreach(var child in pets)if(child.parentA==p.index||child.parentB==p.index)item.DropDownItems.Add("孩子 "+(child.index+1)+" 号");
  item.DropDownItems.Add((Reaction(p)<0?"怕鼠标":Reaction(p)>=2?"亲近鼠标":"观望中")+" · 吃过 "+p.bites+" 颗灰");
+ if(p.specialty>=0)item.DropDownItems.Add("工坊手艺  ·  "+(Trade)p.specialty);
  item.DropDownItems.Add("最近   "+p.last);
  item.DropDownItems.Add("常去   "+(Max(p.likes)>0?places[Best(p.likes)]:"还在探索"));
  item.DropDownItems.Add("好友   "+(Max(p.bonds)>0?(Best(p.bonds)+1)+" 号 · 相聚 "+Max(p.bonds)+" 次":"还在认识伙伴"));
@@ -836,7 +844,6 @@ partial class World:ApplicationContext{
  double nextWeather,changeAt,nextRocket,festivalEnd;
  bool autoSky=true;
  string climate="晴";
- ToolStripMenuItem skyMenu=new ToolStripMenuItem("天气");
  readonly Pet[] sky={new Pet{lake=true,particle=5},new Pet{lake=true,particle=5},new Pet{lake=true,particle=5},new Pet{lake=true,particle=5}};
  readonly Pet[] rockets={new Pet{lake=true,particle=4},new Pet{lake=true,particle=4},new Pet{lake=true,particle=4}};
  int launch;
@@ -962,7 +969,7 @@ partial class World:ApplicationContext{
  void CreatePet(int i){
 
  var p=pets[i]=new Pet{index=i,trust=i>8?1:new double[]{-3,0,3,1,-2,2,0,3,1}[i]};
- Array.Resize(ref p.bonds,pets.Length);InitMind(p);p.win.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left&&observe){Inspect(p);return;}if(e.Button==MouseButtons.Left)Press(p,Cursor.Position,clock.Elapsed.TotalSeconds);};
+ Array.Resize(ref p.bonds,pets.Length);InitMind(p);if(workshop!=null)WireToolPet(p);p.win.MouseDown+=(s,e)=>{if(e.Button==MouseButtons.Left&&observe){Inspect(p);return;}if(e.Button==MouseButtons.Left)Press(p,Cursor.Position,clock.Elapsed.TotalSeconds);};
  p.win.MouseMove+=(s,e)=>{if(pressed==p||held==p)Drag(Cursor.Position,clock.Elapsed.TotalSeconds);};
  p.win.MouseUp+=(s,e)=>{if((held==p||pressed==p)&&e.Button==MouseButtons.Left){
  Point at=Cursor.Position;foreach(var q in pets)q.win.Hit(false);
@@ -981,34 +988,11 @@ partial class World:ApplicationContext{
  if(!test&&lab==0)LoadLife();Assign();
  if(history.Count==0)Record("史官开始记事，聚落共有 "+pets.Length+" 只墨灵。");
  if(test){pending=lab==0?Scan():new List<Site>();RefreshSites();return;}
+ if(lab==0)foreach(var pet in pets)WireToolPet(pet);
  WatchFiles();var worker=new System.Threading.Thread(ScanLoop){IsBackground=true};
  worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
- var menu=new ContextMenuStrip();
- if(lab>0)menu.Items.Add("试玩世界 · "+lab+" 只 · 不写存档").Enabled=false;SetupWorks(menu);SocietyMenu(menu);CompanionMenu(menu);AddBay(menu);menu.Items.Add("历史年表",null,(s,e)=>OpenBook());
- menu.Items.Add("放烟花",null,(s,e)=>Fireworks(clock.Elapsed.TotalSeconds));
- menu.Items.Add(skyMenu);
- var toggle=new ToolStripMenuItem("跟随硬件负载"){Checked=autoSky,CheckOnClick=true};
- toggle.CheckedChanged+=(s,e)=>{autoSky=toggle.Checked;nextWeather=0;};skyMenu.DropDownItems.Add(toggle);
- menu.Opening+=(s,e)=>{skyMenu.Text="天气 · "+climate+(autoSky?"  CPU "+cpu+"%  内存 "+mem+"%":"");};
- menu.Items.Add("墨灵台球  ·  至少 4 只",null,(s,e)=>Play());
- menu.Items.Add(groupMenu);
- for(int i=0;i<events.Length;i++){int kind=i;groupMenu.DropDownItems.Add(events[i],null,(s,e)=>{
- if(!Call(kind,clock.Elapsed.TotalSeconds,true))tray.ShowBalloonTip(2300,"暂时无法集合","请显示并继续运行，舞会和探险至少需要两只，其他活动至少三只。研究活动还需要应用快捷方式。",ToolTipIcon.Info);});}
- groupMenu.DropDownItems.Add("结束活动",null,(s,e)=>Finish(clock.Elapsed.TotalSeconds));
- menu.Items.Add(agenda);Agenda();agenda.DropDownOpening+=(s,e)=>Agenda();
- menu.Items.Add("桌面画笔与橡皮",null,(s,e)=>OpenBrush(1));
- menu.Items.Add("召集到快捷方式",null,(s,e)=>{foreach(var p in pets)Begin(p,3,0,50);});
- menu.Items.Add("找回回收站里的墨灵",null,(s,e)=>{foreach(var p in pets)if(p.recycled){p.recycled=false;p.placed=false;p.job=-1;}Status();});
- var forms=new ToolStripMenuItem("变形");var colors=new ToolStripMenuItem("变色");
- menu.Items.Add(forms);menu.Items.Add(colors);
- forms.DropDownItems.Add("随动作变化",null,(s,e)=>forced=-1);
- for(int i=0;i<names.Length;i++){int k=i;forms.DropDownItems.Add(names[i],null,(s,e)=>forced=k);}
- colors.DropDownItems.Add("自动",null,(s,e)=>tint=-1);
- int j=0;foreach(string name in new[]{"墨黑","紫罗兰","青绿","玫红","湖蓝","橘色"}){int k=j++;colors.DropDownItems.Add(name,null,(s,e)=>tint=k);}
- colors.DropDownItems.Add("自选颜色…",null,(s,e)=>{using(var dialog=new ColorDialog{FullOpen=true})if(dialog.ShowDialog()==DialogResult.OK){custom=dialog.Color;tint=-2;}});
- var pause=menu.Items.Add("暂停");pause.Click+=(s,e)=>{paused=!paused;if(paused)clock.Stop();else clock.Start();pause.Text=paused?"继续":"暂停";};
- hide=menu.Items.Add("隐藏");hide.Click+=(s,e)=>{hidden=!hidden;hide.Text=hidden?"显示":"隐藏";};
- menu.Items.Add("退出墨灵",null,(s,e)=>ExitThread());
+ if(lab==0)StartWorkshop();
+ var menu=MakeTray(workshop);
  tray.Icon=Program.Badge;tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Middle)Inspect(pets[0]);};tray.MouseDoubleClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Play();};tray.ContextMenuStrip=menu;tray.Visible=true;Status();if(recovered||protectSave)tray.ShowBalloonTip(4000,"墨灵存档",protectSave?"存档无法读取，本次已关闭写入，保留原件。":"已从备用存档恢复。",ToolTipIcon.Info);
  timer.Tick+=(s,e)=>Tick();timer.Start();
  }
@@ -1201,6 +1185,10 @@ partial class World:ApplicationContext{
  var a=p.extra??ponds[p.slot];Point center=a.point.IsEmpty?home:a.point;
  p.scale=1;p.mode=1;p.shape=0;p.bath=p.fish=p.tending=false;p.meeting=false;p.focus=center;p.poolTarget=Point.Empty;
  if(p.held){p.activity="被抱起";p.point=Cursor.Position;p.point.Offset(0,13);p.shape=3;return;}
+ if(p.focusing&&p.placed&&p.job==3&&p.index%3!=1&&!p.Little&&p.scared<t&&p.runEnd<t){
+  p.point=new Point((int)p.px,(int)p.py);p.focus=Offset(p.point,0,16);
+  p.activity=p.index%2==0?"安静地陪你读书":"戴着耳机陪你工作";return;
+ }
  if(p.job==8){
  var parent=pets[p.cycle%2==0?p.parentA:p.parentB];p.activity="跟着家人";p.focus=parent.recycled||parent.playing||parent.perched?home:parent.point;p.point=new Point(Math.Min(Screen.PrimaryScreen.WorkingArea.Right-20,p.focus.X+30),Math.Min(Screen.PrimaryScreen.WorkingArea.Bottom-20,p.focus.Y+17));
  if(parent.recycled||parent.playing||parent.perched)p.activity="在家玩";return;}
@@ -1523,8 +1511,10 @@ partial class World:ApplicationContext{
  }
  public static bool Moving=true; void Tick(){ if(Program.OpenTable.WaitOne(0))Play();Moving=!paused;
  double t=clock.Elapsed.TotalSeconds,dt=Math.Max(0,Math.Min(.2,t-lastTime));lastTime=t;
+ if(workshop!=null&&Program.OpenWorkshop.WaitOne(0))workshop.Open(null);
+ if(capturing){timer.Interval=100;return;}
  BayStep(t,dt);ClearInputs(t);
- if(hidden){HideShoal();if(toy!=null||queuedToy>=0)PutAway(t);stocking.win.Hide();card.win.Hide();berry.win.Hide();board.win.Hide();CloseStreets(false);EndPick();CloseRooms(false);if(Editing)brush.Close();foreach(var tile in terrain)tile.win.Hide();CleanWorks(false);foreach(var i in islands)i.house.win.Hide();foreach(var a in sky)a.win.Hide();foreach(var a in rockets)a.win.Hide();foreach(var cloud in smoke)cloud.win.Hide();flecks.win.Hide();foreach(var f in food)f.win.Hide();wasDesktop=false;scene.win.Hide();foreach(var lake in ponds)lake.win.Hide();foreach(var p in pets)p.win.Hide();timer.Interval=250;return;}
+ if(hidden||presenting){HideShoal();if(toy!=null||queuedToy>=0)PutAway(t);stocking.win.Hide();card.win.Hide();berry.win.Hide();board.win.Hide();CloseStreets(false);EndPick();CloseRooms(false);if(Editing)brush.Close();foreach(var tile in terrain)tile.win.Hide();CleanWorks(false);foreach(var i in islands)i.house.win.Hide();foreach(var a in sky)a.win.Hide();foreach(var a in rockets)a.win.Hide();foreach(var cloud in smoke)cloud.win.Hide();flecks.win.Hide();foreach(var f in food)f.win.Hide();wasDesktop=false;scene.win.Hide();foreach(var lake in ponds)lake.win.Hide();foreach(var p in pets)p.win.Hide();timer.Interval=250;return;}
  TrackDrag(Cursor.Position,(Control.MouseButtons&MouseButtons.Left)!=0,t);
  if(pending!=null){RefreshSites();Status();}
  if(!ready){foreach(var p in pets)p.win.Hide();timer.Interval=250;return;}
@@ -1565,6 +1555,7 @@ partial class World:ApplicationContext{
  if(Riding(p)&&ride.concealed){p.win.Hide();continue;}
  if(!p.perched&&!p.win.Exposed&&p.island==null&&!p.held&&p.nextPaint>t&&Distance(mouse,p.point)>155)continue;
  React(p,t,dt,mouse,fast,p.win.Exposed&&desktop);
+ if(t<p.stainTo)p.ink=p.stain;
  p.nextPaint=t+.12+.009*(p.index%5);
  if(!p.perched)p.onWindow=p.island==null?P.Zero:p.island.handle;
  if(!p.perched&&p.onWindow!=P.Zero&&GetAncestor(Sprite.WindowFromPoint(p.point),2)!=p.onWindow)p.onWindow=P.Zero;
@@ -1577,7 +1568,7 @@ partial class World:ApplicationContext{
  int interval=paused?120:active||desktop||held!=null?15:ride!=null&&!ride.concealed?31:45;
  if(timer.Interval!=interval)timer.Interval=interval;
  }
- protected override void ExitThreadCore(){closing=true;CloseBay();if(rehearsal!=null&&!rehearsal.IsDisposed)rehearsal.Close();if(gallery!=null&&!gallery.IsDisposed)gallery.Close();if(proof!=null)proof.Dispose();card.win.Dispose();EndScene(clock.Elapsed.TotalSeconds);if(toyRoom!=null&&!toyRoom.IsDisposed)toyRoom.Close();toyTile.win.Dispose();stocking.win.Dispose();berry.win.Dispose();EndRide(clock.Elapsed.TotalSeconds);if(archive!=null&&!archive.IsDisposed)archive.Close();board.win.Dispose();CloseStreets(true);EndAllErrands();EndPick();CloseRooms(true);if(carrier!=null)carrier.Dispose();audio.Stop();if(brush!=null)brush.Dispose();ClearTiles();CleanWorks(true);foreach(var i in islands)i.house.win.Dispose();if(viewer!=null)viewer.Close();if(book!=null&&!book.IsDisposed)book.Close();foreach(var a in sky)a.win.Dispose();foreach(var a in rockets)a.win.Dispose();foreach(var cloud in smoke)cloud.win.Dispose();if(table!=null)table.Close();flecks.win.Dispose();foreach(var f in food)f.win.Dispose();scene.win.Dispose();Save();foreach(var lake in ponds)lake.win.Dispose();timer.Stop();tray.Visible=false;tray.Dispose();foreach(var p in pets)p.win.Dispose();base.ExitThreadCore();}
+ protected override void ExitThreadCore(){closing=true;if(workshop!=null)workshop.Dispose();CloseBay();if(rehearsal!=null&&!rehearsal.IsDisposed)rehearsal.Close();if(gallery!=null&&!gallery.IsDisposed)gallery.Close();if(proof!=null)proof.Dispose();card.win.Dispose();EndScene(clock.Elapsed.TotalSeconds);if(toyRoom!=null&&!toyRoom.IsDisposed)toyRoom.Close();toyTile.win.Dispose();stocking.win.Dispose();berry.win.Dispose();EndRide(clock.Elapsed.TotalSeconds);if(archive!=null&&!archive.IsDisposed)archive.Close();board.win.Dispose();CloseStreets(true);EndAllErrands();EndPick();CloseRooms(true);if(carrier!=null)carrier.Dispose();audio.Stop();if(brush!=null)brush.Dispose();ClearTiles();CleanWorks(true);foreach(var i in islands)i.house.win.Dispose();if(viewer!=null)viewer.Close();if(book!=null&&!book.IsDisposed)book.Close();foreach(var a in sky)a.win.Dispose();foreach(var a in rockets)a.win.Dispose();foreach(var cloud in smoke)cloud.win.Dispose();if(table!=null)table.Close();flecks.win.Dispose();foreach(var f in food)f.win.Dispose();scene.win.Dispose();Save();foreach(var lake in ponds)lake.win.Dispose();timer.Stop();tray.Visible=false;var popup=tray.ContextMenuStrip;tray.ContextMenuStrip=null;tray.Dispose();if(popup!=null)popup.Dispose();foreach(var p in pets)p.win.Dispose();base.ExitThreadCore();}
  [DllImport("user32.dll")]static extern P SendMessage(P hwnd,int msg,P w,P l);
  void CheckNew(){
  var actor=pets[2];actor.placed=true;actor.recycled=false;actor.job=0;actor.mode=1;actor.patUntil=0;

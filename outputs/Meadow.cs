@@ -177,7 +177,7 @@ partial class World {
  }
  void OpenBrush(byte tool){
   EndPick();
-  if(hidden){hidden=false;if(hide!=null)hide.Text="隐藏";}
+  hidden=false;
   if(land==null){pendingBrush=tool;return;}
   try{
    if(brush!=null&&!brush.IsDisposed){brush.Open();return;}
